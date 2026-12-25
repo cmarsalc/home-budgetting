@@ -7,6 +7,7 @@ use std::iter::Sum;
 use std::ops::Add;
 use std::ops::Sub;
 use std::str::FromStr;
+use thiserror::Error;
 
 /// A currency less amount of money, stored exactly in minor units (cents).
 ///
@@ -84,28 +85,20 @@ impl Sum for Money {
 }
 
 /// Errors while parsing an amount of money from an string
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum ParseMoneyError {
-    /// An empty amount
+    /// The input was empty.
+    #[error("amount is empty")]
     Empty,
-    /// Amount with invalid format
+    /// The input did not match the canonical format.
+    #[error("invalid amount format")]
     InvalidFormat,
-    /// More than 2 decimals
+    /// More than two decimal places were given.
+    #[error("more than two decimal places")]
     TooManyDecimals,
-    /// Amount does not fit i64
+    /// The amount does not fit in the representable range.
+    #[error("amount out of range")]
     OutOfRange,
-}
-
-impl fmt::Display for ParseMoneyError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let text = match self {
-            Self::Empty => "amount is empty",
-            Self::InvalidFormat => "invalid amount format",
-            Self::TooManyDecimals => "more than one decimal place",
-            Self::OutOfRange => "amount out of range",
-        };
-        f.write_str(text)
-    }
 }
 
 impl FromStr for Money {
