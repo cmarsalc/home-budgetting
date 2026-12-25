@@ -1,0 +1,7 @@
+{
+    "rust-analyzer.check.command": "clippy",
+    "rust-analyzer.testExplorer": true,
+    "[rust]": {
+        "editor.inlayHints.enabled": "offUnlessPressed"
+    }
+}
