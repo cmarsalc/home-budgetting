@@ -79,7 +79,8 @@ impl CategoryTree {
         name: &str,
         pid: Option<CategoryId>,
     ) -> Result<CategoryId, CategoryError> {
-        if name.trim().is_empty() {
+        let name = name.trim();
+        if name.is_empty() {
             return Err(CategoryError::EmptyName);
         }
         if self.nodes.iter().any(|n| n.name == name && n.parent == pid) {
@@ -104,7 +105,7 @@ impl CategoryTree {
             .filter(move |&cid| self.parent(cid) == Some(parent))
     }
 
-    /// Returns an iterator on ancestors
+    /// Returns an iterator over ancestors
     pub fn ancestors(&self, child: CategoryId) -> impl Iterator<Item = CategoryId> {
         successors(self.parent(child), move |&p| self.parent(p))
     }
