@@ -1,4 +1,21 @@
-//! Category class
+//! Hierarchical categories stored in an arena
+use std::iter::successors;
+use std::vec::Vec;
+use thiserror::Error;
+
+/// Errors while managing a CategoryTree
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+pub enum CategoryError {
+    /// Parent is unknown
+    #[error("unknown parent category")]
+    UnknownParent,
+    /// Empty category name
+    #[error("category name is empty")]
+    EmptyName,
+    /// Sibling category with the same name is a duplicate category
+    #[error("a sibling category with this name already exists")]
+    DuplicateName,
+}
 
 /// A Category Unique Identifier
 #[derive(Debug, PartialEq, Eq, Clone, Copy, Hash)]
@@ -19,7 +36,7 @@ pub struct CategoryTree {
 
 impl CategoryId {
     /// Returns a unique id of a CategoryId
-    pub const fn id(self) -> usize {
+    const fn id(self) -> usize {
         self.0
     }
 }
@@ -31,14 +48,16 @@ impl CategoryTree {
     }
 
     /// Adds a root node to the arena
-    pub fn add_root(&mut self, name: &str) -> CategoryId {
+    pub fn add_root(&mut self, name: &str) -> Result<CategoryId, CategoryError> {
         self.add_node(name, None)
     }
 
     /// Adds a child node to the arena
-    pub fn add_child(&mut self, id: CategoryId, name: &str) -> CategoryId {
-        assert!(id.id() < self.nodes.len(), "invalid CategoryId: {}", id.id());
-        self.add_node(name, Some(id))
+    pub fn add_child(&mut self, parent: CategoryId, name: &str) -> Result<CategoryId, CategoryError> {
+        if parent.id() >= self.nodes.len() {
+            return Err(CategoryError::UnknownParent);
+        }
+        self.add_node(name, Some(parent))
     }
 
     /// Returns the name of a category
@@ -52,13 +71,44 @@ impl CategoryTree {
     }
 
     /// Adds a node to the arena
-    fn add_node(&mut self, name: &str, pid: Option<CategoryId>) -> CategoryId {
+    fn add_node(
+        &mut self,
+        name: &str,
+        pid: Option<CategoryId>,
+    ) -> Result<CategoryId, CategoryError> {
+        if name.trim().is_empty() {
+            return Err(CategoryError::EmptyName);
+        }
+        if self.nodes.iter().any(|n| n.name == name && n.parent == pid) {
+            return Err(CategoryError::DuplicateName);
+        }
         let id = CategoryId(self.nodes.len());
         self.nodes.push(Node {
             name: name.to_string(),
             parent: pid,
         });
-        id
+        Ok(id)
+    }
+
+    /// Returns an iterator of CategoryId for every node
+    fn ids(&self) -> impl Iterator<Item = CategoryId> {
+        (0..self.nodes.len()).map(CategoryId)
+    }
+
+    /// Returns an iterator over the children of parent
+    pub fn children(&self, parent: CategoryId) -> impl Iterator<Item = CategoryId> {
+        self.ids()
+            .filter(move |&cid| self.parent(cid) == Some(parent))
+    }
+
+    /// Returns an iterator on ancestors
+    pub fn ancestors(&self, child: CategoryId) -> impl Iterator<Item = CategoryId> {
+        successors(self.parent(child), move |&p| self.parent(p))
+    }
+
+    /// Whether a child is descendant of an ancestor
+    pub fn is_descendant_of(&self, child: CategoryId, ancestor: CategoryId) -> bool {
+        self.ancestors(child).any(|p| p == ancestor)
     }
 }
 
@@ -66,13 +116,55 @@ impl CategoryTree {
 mod tests {
     use super::*;
 
+    fn sample() -> (CategoryTree, CategoryId, CategoryId, CategoryId) {
+        let mut t = CategoryTree::new();
+        let food = t.add_root("Food").unwrap();
+        let groceries = t.add_child(food, "Groceries").unwrap();
+        let eating_out = t.add_child(food, "Eating out").unwrap();
+        (t, food, groceries, eating_out)
+    }
+
     #[test]
     fn names_and_parents() {
         let mut t = CategoryTree::new();
-        let food = t.add_root("Food");
-        let groceries = t.add_child(food, "Groceries");
+        let food = t.add_root("Food").unwrap();
+        let groceries = t.add_child(food, "Groceries").unwrap();
         assert_eq!(t.name(groceries), "Groceries");
         assert_eq!(t.parent(groceries), Some(food));
         assert_eq!(t.parent(food), None);
+    }
+
+    #[test]
+    fn navigation() {
+        let (mut t, food, groceries, eating_out) = sample();
+        let supermarket = t.add_child(groceries, "Supermarket").unwrap();
+        assert_eq!(
+            t.children(food).collect::<Vec<_>>(),
+            vec![groceries, eating_out]
+        );
+        assert_eq!(
+            t.ancestors(supermarket).collect::<Vec<_>>(),
+            vec![groceries, food]
+        );
+        assert!(t.is_descendant_of(supermarket, food));
+        assert!(!t.is_descendant_of(food, supermarket));
+    }
+
+    #[test]
+    fn errors() {
+        let (mut t, food, _, _) = sample();
+        assert_eq!(
+            t.add_child(food, "Groceries"),
+            Err(CategoryError::DuplicateName)
+        );
+        assert_eq!(t.add_root("  "), Err(CategoryError::EmptyName));
+        assert!(t.add_root("Groceries").is_ok()); // same name, different parent
+
+        let mut other = CategoryTree::new();
+        let mut far = other.add_root("A").unwrap();
+        for name in ["B", "C", "D", "E"] {
+            far = other.add_child(far, name).unwrap();
+        }
+        assert_eq!(t.add_child(far, "X"), Err(CategoryError::UnknownParent));
     }
 }
