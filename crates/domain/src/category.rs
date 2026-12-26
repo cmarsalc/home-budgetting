@@ -1,6 +1,5 @@
 //! Hierarchical categories stored in an arena
 use std::iter::successors;
-use std::vec::Vec;
 use thiserror::Error;
 
 /// Errors while managing a CategoryTree
@@ -53,7 +52,11 @@ impl CategoryTree {
     }
 
     /// Adds a child node to the arena
-    pub fn add_child(&mut self, parent: CategoryId, name: &str) -> Result<CategoryId, CategoryError> {
+    pub fn add_child(
+        &mut self,
+        parent: CategoryId,
+        name: &str,
+    ) -> Result<CategoryId, CategoryError> {
         if parent.id() >= self.nodes.len() {
             return Err(CategoryError::UnknownParent);
         }
